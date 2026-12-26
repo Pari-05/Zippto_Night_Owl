@@ -64,7 +64,8 @@ SELECT
     ABS(SUM(gmv)) AS refund_gmv,
     COUNT(*) AS refund_rows
 FROM orders_dedup
-WHERE NOT is_test
+WHERE NOT COALESCE(is_test, FALSE)
+  AND customer_id <> 'C_TEST_QA'
   AND status = 'REFUNDED'
 GROUP BY 1;
 
@@ -103,7 +104,8 @@ LEFT JOIN read_csv_auto('../cost_rider_by_hour.csv') rc
        ON EXTRACT(HOUR FROM o.ts_ist)::INT = rc.hour
 LEFT JOIN read_csv_auto('../stores.csv') s ON o.store_id = s.store_id
 LEFT JOIN read_csv_auto('../experiment_assignment.csv') e ON o.customer_id = e.customer_id
-WHERE NOT o.is_test
+WHERE NOT COALESCE(o.is_test, FALSE)
+  AND o.customer_id <> 'C_TEST_QA'
   AND o.status = 'DELIVERED';
 
 -- All store-nights for night-enabled stores since launch (including zero-order nights)

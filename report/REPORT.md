@@ -57,20 +57,20 @@ Cost assumptions from `cost_sheet.json` and `cost_rider_by_hour.csv`:
 
 Full SQL queries are in [`sql/02_business_questions.sql`](../sql/02_business_questions.sql).
 
-| # | Business Question | Answer |
-| :---: | :--- | :--- |
-| 1 | Delivered orders after cleaning (all 16 weeks) | **316,981** |
-| 2 | Net GMV (GMV − refunds) by city since launch, ranked | **1. Bengaluru ₹32,123,771.74** · **2. Mumbai ₹29,164,027.49** · **3. Gurugram ₹17,017,372.66** · **4. Hyderabad ₹16,815,852.52** |
-| 3 | Share of orders since launch that are night (%) | **16.89%** (29,343 / 173,726) |
-| 4 | AOV (GMV) of night and day orders since launch | **Night ₹475.08** · **Day ₹575.30** |
-| 5 | On-time % for night and day orders since launch | **Night 80.31%** · **Day 66.58%** |
-| 6 | Contribution margin / order (night vs day, incl. store-nights) | **Night −₹21.52** · **Day +₹97.17** |
-| 7 | City with the most negative CM per night order | **Hyderabad (−₹52.14 / order)** |
-| 8 | Night repeat rate (% with 2+ night orders since launch) | **85.72%** (7,687 / 8,968) |
-| 9 | Refund rate (refunded GMV % of GMV), night vs day | **Night 2.72%** · **Day 1.81%** |
-| 10 | Duplicate order rows removed | **3,702** (by `order_id`; only `1,133` exact full-row dupes) |
-| 11 | Raw rows with timestamps stamped in UTC | **102,224** (all `legacy_pos`) |
-| 12 | Experiment: night orders/user (free delivery vs control) & % lift | **0.7467 vs 0.6501 (+14.85% lift)** |
+| # | Business Question | Answer | SQL Query Ref |
+| :---: | :--- | :--- | :--- |
+| 1 | Delivered orders after cleaning (all 16 weeks) | **316,981** | `02_business_questions.sql` — `Q1` |
+| 2 | Net GMV (GMV − refunds) by city since launch, ranked | **1. Bengaluru ₹32,123,771.74** · **2. Mumbai ₹29,164,027.49** · **3. Gurugram ₹17,017,372.66** · **4. Hyderabad ₹16,815,852.52** | `02_business_questions.sql` — `Q2` |
+| 3 | Share of orders since launch that are night (%) | **16.89%** (29,343 / 173,726) | `02_business_questions.sql` — `Q3` |
+| 4 | AOV (GMV) of night and day orders since launch | **Night ₹475.08** · **Day ₹575.30** | `02_business_questions.sql` — `Q4` |
+| 5 | On-time % for night and day orders since launch | **Night 80.31%** · **Day 66.58%** | `02_business_questions.sql` — `Q5` |
+| 6 | Contribution margin / order (night vs day, incl. store-nights) | **Night −₹21.52** · **Day +₹97.17** | `02_business_questions.sql` — `Q6` |
+| 7 | City with the most negative CM per night order | **Hyderabad (−₹52.14 / order)** | `02_business_questions.sql` — `Q7` |
+| 8 | Night repeat rate (% with 2+ night orders since launch) | **85.72%** (7,687 / 8,968) | `02_business_questions.sql` — `Q8` |
+| 9 | Refund rate (refunded GMV % of GMV), night vs day | **Night 2.72%** · **Day 1.81%** | `02_business_questions.sql` — `Q9` |
+| 10 | Duplicate order rows removed | **3,702** (by `order_id`; only `1,133` exact full-row dupes) | `02_business_questions.sql` — `Q10` |
+| 11 | Raw rows with timestamps stamped in UTC | **102,224** (all `legacy_pos`) | `02_business_questions.sql` — `Q11` |
+| 12 | Experiment: night orders/user (free delivery vs control) & % lift | **0.7467 vs 0.6501 (+14.85% lift)** | `02_business_questions.sql` — `Q12` |
 
 ---
 
@@ -79,7 +79,8 @@ Full SQL queries are in [`sql/02_business_questions.sql`](../sql/02_business_que
 - **Sample:** `n = 42,000` assigned users on `2026-09-28` (`free_delivery`: **21,098**, `control`: **20,902**).
 - **Randomization / Balance Checks:**
   - **SRM test:** $\chi^2 = 0.915$, **$p = 0.339$** → No sample ratio mismatch.
-  - **Pre-launch orders/user (W1–W8):** `3.4076` vs `3.4141` (`diff = −0.0065`, **$p = 0.826$**) → Well balanced.
+  - **City balance ($\chi^2 = 2.41$, $p = 0.493$):** Bengaluru `50.47%` treat (`7,255/14,374`), Mumbai `50.53%` (`6,387/12,641`), Gurugram `49.54%` (`3,729/7,527`), Hyderabad `49.97%` (`3,727/7,458`) → Balanced across all cities.
+  - **Pre-launch orders/user (W1–W8):** `3.4076` vs `3.4141` (`diff = −0.0065`, **$p = 0.826$**) and **Pre-launch GMV/user:** `₹1,961.78` vs `₹1,972.91` (`p = 0.534`) → Well balanced.
 
 | Metric | Free Delivery | Control | Diff | 95% CI | Lift % | p-value |
 | :--- | ---: | ---: | ---: | :---: | ---: | ---: |
@@ -88,7 +89,7 @@ Full SQL queries are in [`sql/02_business_questions.sql`](../sql/02_business_que
 | Night Orders / Buyer (Freq.) | 3.4685 | 3.0703 | +0.3982 | `[+0.3291, +0.4673]` | +12.97% | `1.37e-29` |
 | Night AOV (₹) | 475.54 | 474.54 | +0.99 | `[−4.19, +6.18]` | +0.21% | 0.707 |
 | Night CM Pre-Store / Order (₹) | **37.26** | **61.99** | **−24.73** | `[−25.86, −23.59]` | **−39.89%** | `< 1e-300` |
-| Night CM Allocated / User (₹) | **−24.58** | **−5.41** | **−19.17** | `[−20.50, −17.84]` | −354.6% | `6.92e-176` |
+| Night CM Allocated / User (₹) | **−24.58** | **−5.41** | **−19.17** | `[−20.50, −17.84]` | N/A (both < 0) | `6.92e-176` |
 | Post-Launch Day Orders / User | 3.4539 | 3.4213 | +0.0326 | `[−0.0260, +0.0912]` | +0.95% | 0.275 |
 
 ### Novelty Effect Check (Weeks 9–16)
@@ -122,5 +123,5 @@ See standalone 1-page memo: [`report/CFO_MEMO.md`](CFO_MEMO.md).
 ## Bonus Analyses (+30 pts)
 
 1. **Day-Order Halo Check:** Free-delivery users placed `+0.0326` more daytime orders/user post-launch (`p = 0.275`, not significant). A DiD check comparing `(post − pre)` day orders for night buyers vs non-night buyers yields `−0.053` (`p = 0.089`, not significant). **No halo effect exists.**
-2. **4-Week Night Demand Forecast (W17–W20):** Linear trend on Weeks 9–16 (`−51.6` orders/week) predicts: **W17: 3,436** (`[3,263, 3,609]`) · **W18: 3,384** · **W19: 3,332** · **W20: 3,281**.
-3. **"Ask the Data" Interactive Chat:** Built directly into the Streamlit dashboard (`app.py`, Tab 6) with zero external API keys required so it works live in any incognito browser.
+2. **4-Week Night Demand Forecast (W17–W20):** Linear OLS trend on Weeks 9–16 (`−51.6` orders/week) with Student-t (`df = 6`) 95% prediction intervals predicts: **W17: 3,436** (`[3,162, 3,710]`) · **W18: 3,384** · **W19: 3,332** · **W20: 3,281**. *Limitation:* Extrapolates from `n = 8` weekly points assuming the current regime; removing free delivery and pausing Hyderbad/Gurugram will step-down baseline volume.
+3. **"Ask the Data" Interactive Chat:** Built directly into the Streamlit dashboard (`app.py`, Tab 6) as a **deterministic rule-based Q&A** engine over verified pipeline metrics (not an LLM; zero external API keys required so it works live in any incognito browser).

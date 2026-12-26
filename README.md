@@ -49,8 +49,13 @@ pip install -r requirements.txt
 streamlit run app.py
 ```
 
-## Re-run Pipeline (with raw CSVs in parent folder)
+## Re-run Pipeline (with raw CSVs in parent folder or `--raw-dir`)
 ```bash
-python3 scripts/analyze.py
-python3 report/build_report_pdf.py
+python scripts/analyze.py --raw-dir path/to/raw_data
+python report/build_report_pdf.py
 ```
+
+## Submission Links
+- **Repository:** https://github.com/Pari-05/Zippto_Night_Owl
+- **Report (PDF + CFO Memo):** `report/Zippto_Night_Owl_Report.pdf` (also [`report/REPORT.md`](report/REPORT.md) & [`report/CFO_MEMO.md`](report/CFO_MEMO.md))
+- **Live Dashboard:** Deploy `app.py` via [Streamlit Community Cloud](https://share.streamlit.io) (no login required)

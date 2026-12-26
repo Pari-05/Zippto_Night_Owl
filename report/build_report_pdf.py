@@ -92,7 +92,7 @@ def main() -> None:
                  "• Hyderabad (−₹52.14) and Gurugram (−₹50.65) average only ~23 orders/store-night.\n"
                  "  Bengaluru (−₹1.77, ~45 orders/store-night) and Mumbai (−₹9.41, ~40) are near break-even."),
                 ("EVIDENCE 2 — Free Delivery Is Pure Novelty & Destroys ₹24.73/Order",
-                 "• Randomization checks pass: SRM p = 0.339; pre-launch orders/user balance p = 0.826.\n"
+                 "• Randomization checks pass: SRM p = 0.339; city balance p = 0.493; pre-launch orders p = 0.826.\n"
                  f"• Overall lift: {q['Q12_free_delivery_night_orders_per_user']:.4f} vs {q['Q12_control_night_orders_per_user']:.4f} night orders/user (+{q['Q12_lift_pct']:.2f}%, p = 1.6e-10).\n"
                  "• Weekly lift COLLAPSED: +36.6% (W9) → +27.2% (W10) → +12.0% (W11) → −0.03% (W16).\n"
                  "• Pre-store CM/order plunged −₹24.73/order (₹37.26 treat vs ₹61.99 ctrl, p < 1e-300)."),
@@ -121,20 +121,20 @@ def main() -> None:
                  f"• Duplicates removed: {a['dup_rows_removed_by_order_id']:,} by order_id (vs ONLY {a['exact_full_row_duplicates']:,} exact full-row dupes).\n"
                  f"• Test orders removed: {a['test_rows_removed_after_dedup']:,} deduped rows (917 raw, customer_id = C_TEST_QA).\n"
                  f"• Cancelled removed: {a['cancelled_rows_removed_after_dedup']:,} | Refunds linked (-R suffix): {a['refund_rows_linked_after_dedup']:,} (all 100% matched)."),
-                ("THE 12 BUSINESS QUESTIONS — VERIFIED ANSWER KEY",
-                 f"1.  Clean delivered orders (all 16 weeks):        {q['Q1_clean_delivered_all_16_weeks']:,}\n"
-                 "2.  Net GMV by city since launch (ranked):        1) Bengaluru ₹32.12M  2) Mumbai ₹29.16M\n"
-                 "                                                  3) Gurugram  ₹17.02M  4) Hyderabad ₹16.82M\n"
-                 f"3.  Night order share since launch:               {q['Q3_night_share_pct']:.2f}% ({q['Q3_night_orders']:,} / {q['Q3_total_orders_since_launch']:,})\n"
-                 f"4.  AOV (night vs day since launch):              Night ₹{q['Q4_aov_night']:.2f}  |  Day ₹{q['Q4_aov_day']:.2f}\n"
-                 f"5.  On-time % (night vs day since launch):        Night {q['Q5_ontime_night_pct']:.2f}%  |  Day {q['Q5_ontime_day_pct']:.2f}%\n"
-                 f"6.  CM / order (night vs day, incl. store-night): Night ₹{q['Q6_cm_night_per_order']:.2f}  |  Day +₹{q['Q6_cm_day_per_order']:.2f}\n"
-                 f"7.  Most negative city CM / night order:          {q['Q7_worst_city_night_cm']} (₹{q['Q7_worst_city_night_cm_per_order']:.2f})\n"
-                 f"8.  Night repeat rate (2+ orders since launch):   {q['Q8_night_repeat_rate_pct']:.2f}% ({q['Q8_repeat_night_customers']:,} / {q['Q8_total_night_customers']:,})\n"
-                 f"9.  Refund rate (night vs day since launch):      Night {q['Q9_refund_rate_night_pct']:.2f}%  |  Day {q['Q9_refund_rate_day_pct']:.2f}%\n"
-                 f"10. Duplicate order rows removed:                 {q['Q10_duplicate_rows_removed']:,} (by order_id)\n"
-                 f"11. Raw rows stamped in UTC:                      {q['Q11_raw_utc_rows']:,} (legacy_pos)\n"
-                 f"12. Experiment night orders/user & lift:          {q['Q12_free_delivery_night_orders_per_user']:.4f} vs {q['Q12_control_night_orders_per_user']:.4f} (+{q['Q12_lift_pct']:.2f}%)"),
+                ("THE 12 BUSINESS QUESTIONS — VERIFIED ANSWER KEY (SQL: sql/02_business_questions.sql)",
+                 f"1.  [Q1] Clean delivered orders (16 wks):     {q['Q1_clean_delivered_all_16_weeks']:,}\n"
+                 "2.  [Q2] Net GMV by city (ranked):           1) Bengaluru ₹32.12M  2) Mumbai ₹29.16M\n"
+                 "                                             3) Gurugram  ₹17.02M  4) Hyderabad ₹16.82M\n"
+                 f"3.  [Q3] Night order share since launch:     {q['Q3_night_share_pct']:.2f}% ({q['Q3_night_orders']:,} / {q['Q3_total_orders_since_launch']:,})\n"
+                 f"4.  [Q4] AOV (night vs day since launch):    Night ₹{q['Q4_aov_night']:.2f}  |  Day ₹{q['Q4_aov_day']:.2f}\n"
+                 f"5.  [Q5] On-time % (night vs day):           Night {q['Q5_ontime_night_pct']:.2f}%  |  Day {q['Q5_ontime_day_pct']:.2f}%\n"
+                 f"6.  [Q6] CM / order (incl. store-nights):    Night ₹{q['Q6_cm_night_per_order']:.2f}  |  Day +₹{q['Q6_cm_day_per_order']:.2f}\n"
+                 f"7.  [Q7] Most negative city CM / night ord:  {q['Q7_worst_city_night_cm']} (₹{q['Q7_worst_city_night_cm_per_order']:.2f})\n"
+                 f"8.  [Q8] Night repeat rate (2+ orders):      {q['Q8_night_repeat_rate_pct']:.2f}% ({q['Q8_repeat_night_customers']:,} / {q['Q8_total_night_customers']:,})\n"
+                 f"9.  [Q9] Refund rate (night vs day):         Night {q['Q9_refund_rate_night_pct']:.2f}%  |  Day {q['Q9_refund_rate_day_pct']:.2f}%\n"
+                 f"10. [Q10] Duplicate order rows removed:      {q['Q10_duplicate_rows_removed']:,} (by order_id)\n"
+                 f"11. [Q11] Raw rows stamped in UTC:           {q['Q11_raw_utc_rows']:,} (legacy_pos)\n"
+                 f"12. [Q12] Experiment night ord/user & lift:  {q['Q12_free_delivery_night_orders_per_user']:.4f} vs {q['Q12_control_night_orders_per_user']:.4f} (+{q['Q12_lift_pct']:.2f}%)"),
                 ("M7. AI JUDGMENT — ONE CONCRETE PLACE NAIVE AI WAS WRONG",
                  "• AI initially used df.drop_duplicates() and reported only 1,133 duplicate rows.\n"
                  "  Checking order_id caught 3,702 duplicates (+2,569 missed cross-system app/legacy_pos\n"
@@ -170,7 +170,7 @@ def main() -> None:
                  "Free-delivery lift started at +36.57% in Week 9 and vanished completely to −0.03% by Week 16."),
                 ("2. Bonus: 4-Week Night Demand Forecast (W17–W20)",
                  CHARTS_DIR / "night_demand_forecast.png",
-                 "Trend of −51.6 orders/week predicts W17≈3,436 down to W20≈3,281 orders (±173 95% band)."),
+                 "Trend of −51.6 orders/week predicts W17≈3,436 down to W20≈3,281 orders (Student-t 95% PI)."),
             ],
             "Page 4 | Zippto Night Owl — India AI Open Round 2 (Data Analyst · Build)",
         )

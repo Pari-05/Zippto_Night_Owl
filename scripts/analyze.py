@@ -9,8 +9,10 @@ and publication-ready matplotlib charts for the PDF report.
 
 from __future__ import annotations
 
+import argparse
 import json
 import math
+import os
 from pathlib import Path
 
 import numpy as np
@@ -19,7 +21,7 @@ import pandas as pd
 # ── Paths ──────────────────────────────────────────────────────────────────────
 SCRIPT_DIR = Path(__file__).resolve().parent
 PROJECT_DIR = SCRIPT_DIR.parent
-RAW_DIR = PROJECT_DIR.parent
+DEFAULT_RAW_DIR = Path(os.environ.get("ZIPPTO_RAW_DIR", str(PROJECT_DIR.parent)))
 DATA_DIR = PROJECT_DIR / "data"
 CHARTS_DIR = PROJECT_DIR / "charts"
 
@@ -114,16 +116,16 @@ def hour_band_label(hour: int) -> str:
     return "Late Eve (22-24)"
 
 
-def load_and_clean() -> tuple[pd.DataFrame, pd.DataFrame, dict, pd.DataFrame, pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+def load_and_clean(raw_dir: Path) -> tuple[pd.DataFrame, pd.DataFrame, dict, pd.DataFrame, pd.DataFrame, pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     """Load raw datasets, clean orders with full audit trail, and return clean tables."""
-    with open(RAW_DIR / "cost_sheet.json", "r", encoding="utf-8") as f:
+    with open(raw_dir / "cost_sheet.json", "r", encoding="utf-8") as f:
         cost_sheet = json.load(f)
 
-    rider_costs = pd.read_csv(RAW_DIR / "cost_rider_by_hour.csv")
-    stores = pd.read_csv(RAW_DIR / "stores.csv")
-    customers = pd.read_csv(RAW_DIR / "customers.csv")
-    exp = pd.read_csv(RAW_DIR / "experiment_assignment.csv")
-    raw = pd.read_csv(RAW_DIR / "orders.csv")
+    rider_costs = pd.read_csv(raw_dir / "cost_rider_by_hour.csv")
+    stores = pd.read_csv(raw_dir / "stores.csv")
+    customers = pd.read_csv(raw_dir / "customers.csv")
+    exp = pd.read_csv(raw_dir / "experiment_assignment.csv")
+    raw = pd.read_csv(raw_dir / "orders.csv")
 
     raw_rows = len(raw)
     utc_raw_rows = int(raw["source_system"].eq("legacy_pos").sum())
@@ -155,20 +157,20 @@ def load_and_clean() -> tuple[pd.DataFrame, pd.DataFrame, dict, pd.DataFrame, pd
     city_variants_fixed = int((raw["city"] != raw["city_clean"]).sum())
     distinct_raw_cities = int(raw["city"].nunique())
 
-    # 3. Deduplicate on order_id (preferring 'app' row over 'legacy_pos' for canonical record)
+    # 3. Deduplicate on order_id (preferring 'app' row over 'legacy_pos', then earliest ts_ist)
     raw["src_rank"] = np.where(raw["source_system"] == "app", 0, 1)
-    dedup = (
-        raw.sort_values(["order_id", "src_rank"])
-        .drop_duplicates(subset=["order_id"], keep="first")
-        .copy()
-    )
+    raw_sorted = raw.sort_values(["order_id", "src_rank", "ts_ist"])
+    dup_mask = raw_sorted.duplicated(subset=["order_id"], keep="first")
+    dedup = raw_sorted[~dup_mask].copy()
     dup_rows_removed = raw_rows - len(dedup)
-    dup_by_status = raw[raw.duplicated(subset=["order_id"], keep="first")]["status"].value_counts().to_dict()
+    dup_by_status = raw_sorted.loc[dup_mask, "status"].value_counts().to_dict()
 
     # 4. Separate test orders, cancellations, refunds, and delivered orders
-    test_rows_after_dedup = int(dedup["is_test"].sum())
-    test_rows_raw = int(raw["is_test"].sum())
-    non_test = dedup[~dedup["is_test"]].copy()
+    raw_test_mask = raw["is_test"].fillna(False) | (raw["customer_id"] == "C_TEST_QA")
+    dedup_test_mask = dedup["is_test"].fillna(False) | (dedup["customer_id"] == "C_TEST_QA")
+    test_rows_after_dedup = int(dedup_test_mask.sum())
+    test_rows_raw = int(raw_test_mask.sum())
+    non_test = dedup[~dedup_test_mask].copy()
 
     cancelled_rows = int((non_test["status"] == "CANCELLED").sum())
     refund_rows = non_test[non_test["status"] == "REFUNDED"].copy()
@@ -274,7 +276,7 @@ def load_and_clean() -> tuple[pd.DataFrame, pd.DataFrame, dict, pd.DataFrame, pd
         "zero_order_store_nights": int((store_nights["orders"] == 0).sum()),
         "total_night_store_cost_inr": float(store_nights["fixed_cost"].sum()),
     }
-    return delivered, store_nights, audit, cost_sheet, rider_costs, stores, exp
+    return delivered, store_nights, audit, cost_sheet, rider_costs, stores, exp, customers
 
 
 def compute_all_metrics(
@@ -283,6 +285,7 @@ def compute_all_metrics(
     audit: dict,
     cost_sheet: dict,
     exp: pd.DataFrame,
+    customers: pd.DataFrame,
 ) -> dict:
     """Compute answers to Q1-Q12, unit economics, A/B experiment, halo, and forecast."""
     sl = delivered[delivered["since_launch"]].copy()
@@ -443,11 +446,39 @@ def compute_all_metrics(
     sl_n_t = sl_night[sl_night["experiment_group"] == "free_delivery"]
     sl_n_c = sl_night[sl_night["experiment_group"] == "control"]
 
+    # City-level randomization balance check (42,000 assigned users across 4 cities)
+    exp_city = exp[["customer_id", "experiment_group"]].merge(
+        customers[["customer_id", "city"]], on="customer_id", how="left"
+    )
+    city_ct = pd.crosstab(exp_city["city"], exp_city["experiment_group"])
+    city_balance_rows = []
+    overall_treat_rate = n_treat / n_total
+    city_chi2 = 0.0
+    for city_name, row in city_ct.iterrows():
+        t_cnt = int(row.get("free_delivery", 0))
+        c_cnt = int(row.get("control", 0))
+        tot_cnt = t_cnt + c_cnt
+        exp_t = tot_cnt * overall_treat_rate
+        exp_c = tot_cnt * (1.0 - overall_treat_rate)
+        city_chi2 += ((t_cnt - exp_t) ** 2) / exp_t + ((c_cnt - exp_c) ** 2) / exp_c
+        city_balance_rows.append({
+            "city": str(city_name),
+            "free_delivery": t_cnt,
+            "control": c_cnt,
+            "total": tot_cnt,
+            "treat_share_pct": round(t_cnt / tot_cnt * 100.0, 2),
+        })
+    # Wilson-Hilferty / exact df=3 chi-square survival: P(Chi2_3 >= x) = erfc(sqrt(x/2)) + sqrt(2*x/pi)*exp(-x/2)
+    city_chi2_p = math.erfc(math.sqrt(city_chi2 / 2.0)) + math.sqrt(2.0 * city_chi2 / math.pi) * math.exp(-city_chi2 / 2.0)
+
     exp_metrics = {
         "n_free_delivery": n_treat,
         "n_control": n_ctrl,
         "srm_chi2": float(srm_chi2),
         "srm_p_value": float(srm_p),
+        "city_balance": city_balance_rows,
+        "city_balance_chi2": float(city_chi2),
+        "city_balance_p_value": float(city_chi2_p),
         "pre_launch_orders_per_user": welch_t_test(t_df["pre_orders"].to_numpy(), c_df["pre_orders"].to_numpy()),
         "pre_launch_gmv_per_user": welch_t_test(t_df["pre_gmv"].to_numpy(), c_df["pre_gmv"].to_numpy()),
         "night_conversion": two_prop_z_test(int(t_df["converted_night"].sum()), n_treat, int(c_df["converted_night"].sum()), n_ctrl),
@@ -508,18 +539,23 @@ def compute_all_metrics(
     y = wk_night["orders"].to_numpy(dtype=float)
     slope, intercept = np.polyfit(x, y, 1)
     y_hat = intercept + slope * x
+    n_obs = len(x)
     resid_std = float(np.std(y - y_hat, ddof=2))
+    x_mean = float(np.mean(x))
+    s_xx = float(np.sum((x - x_mean) ** 2))
+    t_95_df6 = 2.44691185  # exact Student-t 97.5th percentile for df = 8 - 2 = 6
     fc_weeks = np.array([17, 18, 19, 20], dtype=float)
     fc_orders = intercept + slope * fc_weeks
     fc_rows = []
     for w, pred in zip(fc_weeks, fc_orders):
+        pi_half = t_95_df6 * resid_std * math.sqrt(1.0 + 1.0 / n_obs + ((w - x_mean) ** 2) / s_xx)
         fc_rows.append({
             "week_num": int(w),
             "week_start": str((DATASET_START + pd.Timedelta(days=int(w - 1) * 7)).date()),
             "type": "forecast",
             "orders": float(round(pred, 1)),
-            "ci_low": float(round(pred - 1.96 * resid_std, 1)),
-            "ci_high": float(round(pred + 1.96 * resid_std, 1)),
+            "ci_low": float(round(pred - pi_half, 1)),
+            "ci_high": float(round(pred + pi_half, 1)),
         })
     hist_rows = []
     for _, row in wk_night.iterrows():
@@ -739,8 +775,11 @@ def generate_charts(results: dict) -> None:
 
 
 def main() -> None:
-    delivered, store_nights, audit, cost_sheet, _, _, exp = load_and_clean()
-    results = compute_all_metrics(delivered, store_nights, audit, cost_sheet, exp)
+    parser = argparse.ArgumentParser(description="Run Zippto Night Owl reproducible analysis pipeline.")
+    parser.add_argument("--raw-dir", type=Path, default=DEFAULT_RAW_DIR, help="Directory containing raw CSV/JSON inputs")
+    args = parser.parse_args()
+    delivered, store_nights, audit, cost_sheet, _, _, exp, customers = load_and_clean(args.raw_dir)
+    results = compute_all_metrics(delivered, store_nights, audit, cost_sheet, exp, customers)
     generate_charts(results)
     print(json.dumps(results["questions"], indent=2))
     print("\n--- AUDIT ---")

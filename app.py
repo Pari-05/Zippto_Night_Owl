@@ -112,25 +112,41 @@ def style_fig(fig: go.Figure, height: int = 380) -> go.Figure:
 
 
 def answer_question(prompt: str, q: dict, summary: dict) -> tuple[str, str]:
-    """Deterministic Q&A over verified summary metrics (no API key needed)."""
-    p = prompt.lower()
-    if any(k in p for k in ["worst", "most negative", "lose", "city"]):
+    """Deterministic rule-based Q&A over verified summary metrics (no LLM / no API key needed)."""
+    p = prompt.lower().strip()
+    if any(k in p for k in ["net gmv", "gmv by city", "rank", "q2"]):
+        rows = q["Q2_net_gmv_by_city_since_launch"]
+        txt = " · ".join(f"{r['rank']}. **{r['city_clean']}** {inr(r['net_gmv'], 2)}" for r in rows)
+        return ("success", f"Net GMV by city since launch: {txt}.")
+    if any(k in p for k in ["worst", "most negative", "lose", "q7"]):
         return ("success", f"**{q['Q7_worst_city_night_cm']}** loses the most at night: **{inr(q['Q7_worst_city_night_cm_per_order'], 2)}/order** (Gurugram: −₹50.65). Bengaluru is nearly break-even at **−₹1.77/order**.")
     if any(k in p for k in ["novelty", "week 16", "decay", "habit"]):
         return ("success", "Pure **novelty effect**. Free-delivery lift fell from **+36.57% (W9)** → **+12.05% (W11)** → **−0.03% (W16)**.")
-    if any(k in p for k in ["free delivery", "experiment", "a/b", "ab", "kill", "stop", "decision"]):
-        return ("success", "**End the free-delivery waiver.** Overall lift (+14.85%) vanished by W16 (−0.03%), destroyed **₹24.73/order** in margin (`p < 1e-300`), and produced no daytime halo (`p = 0.275`).")
-    if any(k in p for k in ["duplicate", "dup", "clean", "utc", "refund"]):
-        return ("success", f"Removed **{q['Q10_duplicate_rows_removed']:,}** duplicates by `order_id` (vs {q['Q10_exact_full_row_duplicates']:,} exact), converted **{q['Q11_raw_utc_rows']:,}** UTC rows to IST (+5:30), dropped **900** deduped test rows, and linked **10,005** deduped `-R` refund rows to parent orders.")
+    if any(k in p for k in ["free delivery", "experiment", "a/b", "ab", "kill", "stop", "decision", "q12", "lift", "srm", "balance"]):
+        return ("success", f"**End the free-delivery waiver.** Overall lift (**+{q['Q12_lift_pct']:.2f}%**, {q['Q12_free_delivery_night_orders_per_user']:.4f} vs {q['Q12_control_night_orders_per_user']:.4f} night orders/user) vanished by W16 (**−0.03%**), destroyed **₹24.73/order** in margin (`p < 1e-300`), and produced no daytime halo (`p = 0.275`). SRM `p = {summary['experiment']['srm_p_value']:.3f}`, city balance `p = {summary['experiment']['city_balance_p_value']:.3f}`.")
+    if any(k in p for k in ["duplicate", "dup", "clean", "utc", "test order", "q10", "q11"]):
+        return ("success", f"Removed **{q['Q10_duplicate_rows_removed']:,}** duplicates by `order_id` (vs {q['Q10_exact_full_row_duplicates']:,} exact), converted **{q['Q11_raw_utc_rows']:,}** UTC rows to IST (+5:30), dropped **900** deduped test rows (`C_TEST_QA`), and linked **10,005** deduped `-R` refund rows to parent orders.")
+    if any(k in p for k in ["refund", "q9"]):
+        return ("success", f"Post-launch refund rate (refunded GMV % of GMV): **Night {q['Q9_refund_rate_night_pct']:.2f}%** vs **Day {q['Q9_refund_rate_day_pct']:.2f}%**.")
+    if any(k in p for k in ["on-time", "ontime", "sla", "promised", "q5"]):
+        return ("success", f"Post-launch on-time delivery %: **Night {q['Q5_ontime_night_pct']:.2f}%** vs **Day {q['Q5_ontime_day_pct']:.2f}%**.")
+    if any(k in p for k in ["aov", "average order", "basket", "q4"]):
+        return ("success", f"Post-launch AOV: **Night ₹{q['Q4_aov_night']:.2f}** vs **Day ₹{q['Q4_aov_day']:.2f}**.")
+    if any(k in p for k in ["share", "night order", "q3"]):
+        return ("success", f"Night share since launch: **{q['Q3_night_share_pct']:.2f}%** ({q['Q3_night_orders']:,} of {q['Q3_total_orders_since_launch']:,} delivered orders).")
+    if any(k in p for k in ["total", "delivered", "16 week", "q1"]):
+        return ("success", f"Total clean delivered orders across all 16 weeks: **{q['Q1_clean_delivered_all_16_weeks']:,}** ({q['Q3_total_orders_since_launch']:,} post-launch).")
     if any(k in p for k in ["forecast", "next 4", "predict", "future"]):
-        return ("success", f"Trend: **{summary['forecast_slope_orders_per_week']} orders/week**. Forecast: W17 ≈ **3,436** · W18 ≈ **3,384** · W19 ≈ **3,332** · W20 ≈ **3,281** (±173 95% band).")
-    if any(k in p for k in ["margin", "cm", "unit economics", "profit"]):
-        return ("success", f"Post-launch **Night CM/order = {inr(q['Q6_cm_night_per_order'], 2)}** vs **Day {inr(q['Q6_cm_day_per_order'], 2)}**. Variable night CM is **+₹48.71/order**; `₹2,300/store-night` adds **₹70.23/order**.")
+        return ("success", f"Linear trend: **{summary['forecast_slope_orders_per_week']} orders/week** (W9–W16). Forecast: W17 ≈ **3,436** · W18 ≈ **3,384** · W19 ≈ **3,332** · W20 ≈ **3,281** (Student-t 95% PI).")
+    if any(k in p for k in ["margin", "cm", "unit economics", "profit", "q6"]):
+        return ("success", f"Post-launch **Night CM/order = {inr(q['Q6_cm_night_per_order'], 2)}** vs **Day {inr(q['Q6_cm_day_per_order'], 2)}**. Variable night CM is **+₹48.71/order**; `₹2,300/store-night` across 896 store-nights adds **₹70.23/order**.")
     if any(k in p for k in ["halo", "day order"]):
-        return ("success", "No daytime halo: free-delivery vs control day orders/user is **+0.033 (`p = 0.275`)**.")
-    if re.search(r"repeat|retention", p):
+        return ("success", "No daytime halo: free-delivery vs control day orders/user is **+0.0326 (`p = 0.275`)**; DiD check is **−0.053 (`p = 0.089`)**.")
+    if re.search(r"repeat|retention|q8", p):
         return ("success", f"Night repeat rate is **{q['Q8_night_repeat_rate_pct']:.2f}%** ({q['Q8_repeat_night_customers']:,} / {q['Q8_total_night_customers']:,} night buyers placed 2+ orders).")
-    return ("info", "Ask about: **worst city**, **night margin**, **free delivery / novelty**, **duplicates / UTC**, **repeat rate**, **day halo**, or **forecast**.")
+    if "city" in p:
+        return ("success", f"**{q['Q7_worst_city_night_cm']}** has the worst night CM (**{inr(q['Q7_worst_city_night_cm_per_order'], 2)}/order**), while **Bengaluru** leads Net GMV (**₹32.12M**) and is near break-even (**−₹1.77/order**).")
+    return ("info", "Ask about any of the 12 questions or analyses: **total orders (Q1)**, **net GMV by city (Q2)**, **night share (Q3)**, **AOV (Q4)**, **on-time % (Q5)**, **CM/margin (Q6)**, **worst city (Q7)**, **repeat rate (Q8)**, **refund rate (Q9)**, **duplicates/UTC (Q10–Q11)**, **experiment/novelty (Q12)**, **day halo**, or **forecast**.")
 
 
 def main() -> None:
@@ -187,9 +203,21 @@ def main() -> None:
     on_time_pct = float(filt["on_time_orders"].sum()) / total_orders * 100.0
     refund_pct = total_refund / total_gmv * 100.0 if total_gmv > 0 else 0.0
 
-    # ponytail: repeat_by_city is pre-aggregated post-launch by city (exact for city filter, approx when sliced by week/arm)
-    rep_sub = d["repeat_city"][d["repeat_city"]["city"].isin(sel_cities)]
-    night_repeat = float(rep_sub["repeat_customers"].sum() / rep_sub["night_customers"].sum() * 100.0) if len(rep_sub) else 0.0
+    # Repeat rate is pre-aggregated by city across W9-W16 night buyers
+    night_selected = "Night (00-04)" in sel_bands
+    if night_selected:
+        rep_sub = d["repeat_city"][d["repeat_city"]["city"].isin(sel_cities)]
+        night_repeat_val = float(rep_sub["repeat_customers"].sum() / rep_sub["night_customers"].sum() * 100.0) if len(rep_sub) else 0.0
+        night_repeat_str = f"{night_repeat_val:.2f}%"
+        is_full_slice = (sel_weeks == (all_weeks[0], all_weeks[-1])) and (set(sel_groups) == set(all_groups))
+        repeat_help = (
+            f"Filtered refund rate: {refund_pct:.2f}%"
+            if is_full_slice
+            else f"Filtered refund rate: {refund_pct:.2f}% (Note: repeat rate is city-level across all W9–W16 night buyers)"
+        )
+    else:
+        night_repeat_str = "N/A"
+        repeat_help = f"Night (00-04) excluded from filter. Filtered refund rate: {refund_pct:.2f}%"
 
     k1, k2, k3, k4, k5, k6 = st.columns(6)
     k1.metric("Orders", f"{total_orders:,}")
@@ -197,7 +225,7 @@ def main() -> None:
     k3.metric("AOV", inr(aov, 2))
     k4.metric("CM / Order", inr(cm_per_order, 2), f"Total {inr(total_cm)}", delta_color="normal" if cm_per_order >= 0 else "inverse")
     k5.metric("On-Time %", f"{on_time_pct:.2f}%")
-    k6.metric("Night Repeat Rate", f"{night_repeat:.2f}%", help=f"Filtered refund rate: {refund_pct:.2f}% (city-level repeat rate across W9–W16)")
+    k6.metric("Night Repeat Rate", night_repeat_str, help=repeat_help)
 
     # ── Tabs ───────────────────────────────────────────────────────────────────
     tab_ov, tab_ue, tab_exp, tab_dq, tab_bonus, tab_chat = st.tabs([
@@ -261,80 +289,135 @@ def main() -> None:
         )
 
     with tab_ue:
-        hour_ue = d["hour_ue"]
-        nr = hour_ue[hour_ue["hour_band"] == "Night (00-04)"].iloc[0]
-        goods_margin = float(nr["net_rev_per_order"] - nr["delivery_fee_per_order"])
-        wf = go.Figure(go.Waterfall(
-            orientation="v",
-            measure=["relative", "relative", "relative", "relative", "relative", "total"],
-            x=["Goods Margin<br>(22%)", "Delivery<br>Fee", "Rider<br>(₹58)", "Packaging<br>(₹7)", "Night Store<br>(₹2,300/night)", "Night CM<br>/ Order"],
-            y=[goods_margin, float(nr["delivery_fee_per_order"]), -float(nr["rider_cost_per_order"]), -float(nr["packaging_per_order"]), -float(nr["store_cost_per_order"]), 0],
-            text=[f"+₹{goods_margin:.1f}", f"+₹{nr['delivery_fee_per_order']:.1f}", f"−₹{nr['rider_cost_per_order']:.0f}", f"−₹{nr['packaging_per_order']:.0f}", f"−₹{nr['store_cost_per_order']:.1f}", f"−₹{abs(nr['cm_per_order']):.2f}"],
-            textposition="outside",
-            increasing={"marker": {"color": COLORS["pos"]}},
-            decreasing={"marker": {"color": COLORS["neg"]}},
-            totals={"marker": {"color": COLORS["neg_dark"]}},
-        ))
-        wf.update_layout(title="Night Order Contribution Margin Bridge (Incl. All 896 Store-Nights)", yaxis_title="₹ / Order")
-        st.plotly_chart(style_fig(wf, height=400), use_container_width=True)
+        hour_ue_f = (
+            filt.groupby("hour_band", as_index=False)
+            .agg(
+                orders=("order_id" if "order_id" in filt.columns else "orders", "sum"),
+                gmv=("gmv", "sum"),
+                net_revenue=("net_revenue", "sum"),
+                delivery_fee=("delivery_fee", "sum"),
+                rider_cost=("rider_cost", "sum"),
+                packaging_cost=("packaging_cost", "sum"),
+                store_night_cost=("store_night_cost", "sum"),
+                cm_pre_store=("cm_pre_store", "sum"),
+                cm_allocated=("cm_allocated", "sum"),
+            )
+        )
+        hour_ue_f["net_rev_per_order"] = hour_ue_f["net_revenue"] / hour_ue_f["orders"]
+        hour_ue_f["delivery_fee_per_order"] = hour_ue_f["delivery_fee"] / hour_ue_f["orders"]
+        hour_ue_f["rider_cost_per_order"] = hour_ue_f["rider_cost"] / hour_ue_f["orders"]
+        hour_ue_f["packaging_per_order"] = hour_ue_f["packaging_cost"] / hour_ue_f["orders"]
+        hour_ue_f["store_cost_per_order"] = hour_ue_f["store_night_cost"] / hour_ue_f["orders"]
+        hour_ue_f["cm_per_order"] = hour_ue_f["cm_allocated"] / hour_ue_f["orders"]
+        hour_ue_f["sort_idx"] = hour_ue_f["hour_band"].map({b: i for i, b in enumerate(BAND_ORDER)})
+        hour_ue_f = hour_ue_f.sort_values("sort_idx").drop(columns="sort_idx")
+
+        night_rows_f = hour_ue_f[hour_ue_f["hour_band"] == "Night (00-04)"]
+        if not night_rows_f.empty:
+            nr = night_rows_f.iloc[0]
+            goods_margin = float(nr["net_rev_per_order"] - nr["delivery_fee_per_order"])
+            cm_val = float(nr["cm_per_order"])
+            cm_lbl = f"+₹{cm_val:.2f}" if cm_val >= 0 else f"−₹{abs(cm_val):.2f}"
+            wf = go.Figure(go.Waterfall(
+                orientation="v",
+                measure=["relative", "relative", "relative", "relative", "relative", "total"],
+                x=["Goods Margin<br>(22%)", "Delivery<br>Fee", "Rider<br>(₹58)", "Packaging<br>(₹7)", "Night Store<br>(₹2,300/night)", "Night CM<br>/ Order"],
+                y=[goods_margin, float(nr["delivery_fee_per_order"]), -float(nr["rider_cost_per_order"]), -float(nr["packaging_per_order"]), -float(nr["store_cost_per_order"]), 0],
+                text=[f"+₹{goods_margin:.1f}", f"+₹{nr['delivery_fee_per_order']:.1f}", f"−₹{nr['rider_cost_per_order']:.0f}", f"−₹{nr['packaging_per_order']:.0f}", f"−₹{nr['store_cost_per_order']:.1f}", cm_lbl],
+                textposition="outside",
+                increasing={"marker": {"color": COLORS["pos"]}},
+                decreasing={"marker": {"color": COLORS["neg"]}},
+                totals={"marker": {"color": COLORS["pos"] if cm_val >= 0 else COLORS["neg_dark"]}},
+            ))
+            wf.update_layout(title="Night Order Contribution Margin Bridge (Filtered)", yaxis_title="₹ / Order")
+            st.plotly_chart(style_fig(wf, height=400), use_container_width=True)
+        else:
+            st.info("Select **Night (00-04)** in the Hour band filter to view the Night Order Contribution Margin Bridge.")
 
         c1, c2 = st.columns(2)
         with c1:
             fig_h = px.bar(
-                hour_ue, x="hour_band", y="cm_per_order",
-                color=hour_ue["cm_per_order"] < 0,
+                hour_ue_f, x="hour_band", y="cm_per_order",
+                color=hour_ue_f["cm_per_order"] < 0,
                 color_discrete_map={True: COLORS["neg"], False: COLORS["pos"]},
-                title="CM / Order by Hour Band",
+                title="CM / Order by Hour Band (Filtered)",
                 labels={"cm_per_order": "CM / Order (₹)", "hour_band": ""},
             )
             fig_h.update_layout(showlegend=False)
             st.plotly_chart(style_fig(fig_h), use_container_width=True)
 
-        with c2:
-            city_ue = d["city_ue"]
-            fig_c = go.Figure()
-            fig_c.add_bar(name="Pre-store CM", x=city_ue["city_clean"], y=city_ue["cm_pre_store_per_order"], marker_color=COLORS["accent"])
-            fig_c.add_bar(name="After store cost", x=city_ue["city_clean"], y=city_ue["cm_per_order"], marker_color=COLORS["neg"])
-            fig_c.update_layout(barmode="group", title="Night CM / Order by City", yaxis_title="₹ / Order")
-            st.plotly_chart(style_fig(fig_c), use_container_width=True)
+        filt_night = filt[filt["period"] == "Night"]
+        if not filt_night.empty:
+            city_ue_f = (
+                filt_night.groupby("city", as_index=False)
+                .agg(
+                    orders=("orders", "sum"),
+                    gmv=("gmv", "sum"),
+                    net_revenue=("net_revenue", "sum"),
+                    cm_pre_store=("cm_pre_store", "sum"),
+                    store_night_cost=("store_night_cost", "sum"),
+                    cm_total=("cm_allocated", "sum"),
+                )
+                .rename(columns={"city": "city_clean"})
+            )
+            city_ue_f["aov"] = city_ue_f["gmv"] / city_ue_f["orders"]
+            city_ue_f["net_rev_per_order"] = city_ue_f["net_revenue"] / city_ue_f["orders"]
+            city_ue_f["cm_pre_store_per_order"] = city_ue_f["cm_pre_store"] / city_ue_f["orders"]
+            city_ue_f["store_cost_per_order"] = city_ue_f["store_night_cost"] / city_ue_f["orders"]
+            city_ue_f["cm_per_order"] = city_ue_f["cm_total"] / city_ue_f["orders"]
+            city_ue_f = city_ue_f.sort_values("cm_per_order", ascending=True)
 
-        st.dataframe(
-            city_ue[["city_clean", "orders", "aov", "net_rev_per_order", "cm_pre_store_per_order", "store_cost_per_order", "cm_per_order", "cm_total"]],
-            use_container_width=True,
-            hide_index=True,
-            column_config={
-                "city_clean": "City",
-                "orders": st.column_config.NumberColumn("Night Orders", format="%d"),
-                "aov": st.column_config.NumberColumn("AOV", format="₹%.2f"),
-                "net_rev_per_order": st.column_config.NumberColumn("Net Rev / Ord", format="₹%.2f"),
-                "cm_pre_store_per_order": st.column_config.NumberColumn("Pre-Store CM", format="₹%.2f"),
-                "store_cost_per_order": st.column_config.NumberColumn("Store Fixed", format="₹%.2f"),
-                "cm_per_order": st.column_config.NumberColumn("Final CM / Ord", format="₹%.2f"),
-                "cm_total": st.column_config.NumberColumn("Total Night CM", format="₹%.0f"),
-            },
-        )
+            with c2:
+                fig_c = go.Figure()
+                fig_c.add_bar(name="Pre-store CM", x=city_ue_f["city_clean"], y=city_ue_f["cm_pre_store_per_order"], marker_color=COLORS["accent"])
+                fig_c.add_bar(name="After store cost", x=city_ue_f["city_clean"], y=city_ue_f["cm_per_order"], marker_color=COLORS["neg"])
+                fig_c.update_layout(barmode="group", title="Night CM / Order by City (Filtered)", yaxis_title="₹ / Order")
+                st.plotly_chart(style_fig(fig_c), use_container_width=True)
+
+            st.dataframe(
+                city_ue_f[["city_clean", "orders", "aov", "net_rev_per_order", "cm_pre_store_per_order", "store_cost_per_order", "cm_per_order", "cm_total"]],
+                use_container_width=True,
+                hide_index=True,
+                column_config={
+                    "city_clean": "City",
+                    "orders": st.column_config.NumberColumn("Night Orders", format="%d"),
+                    "aov": st.column_config.NumberColumn("AOV", format="₹%.2f"),
+                    "net_rev_per_order": st.column_config.NumberColumn("Net Rev / Ord", format="₹%.2f"),
+                    "cm_pre_store_per_order": st.column_config.NumberColumn("Pre-Store CM", format="₹%.2f"),
+                    "store_cost_per_order": st.column_config.NumberColumn("Store Fixed", format="₹%.2f"),
+                    "cm_per_order": st.column_config.NumberColumn("Final CM / Ord", format="₹%.2f"),
+                    "cm_total": st.column_config.NumberColumn("Total Night CM", format="₹%.0f"),
+                },
+            )
+        else:
+            with c2:
+                st.info("Select **Night (00-04)** in the Hour band filter to view Night CM by City.")
 
     with tab_exp:
-        m1, m2, m3, m4 = st.columns(4)
-        m1.metric("SRM Check", f"p = {exp['srm_p_value']:.3f}", help=f"free_delivery: {exp['n_free_delivery']:,} | control: {exp['n_control']:,} | χ² = {exp['srm_chi2']:.3f}")
-        m2.metric("Orders / User Lift", f"+{exp['night_orders_per_user']['lift_pct']:.2f}%", f"p = {exp['night_orders_per_user']['p_value']:.2e}")
-        m3.metric("CM / Order Hit", inr(exp["night_cm_pre_store_per_order"]["diff"], 2), "vs Control", delta_color="inverse")
-        m4.metric("Week 16 Lift", f"{d['exp_weekly'].iloc[-1]['lift_pct']:.2f}%", "From +36.57% (W9)", delta_color="inverse")
+        ew_f = d["exp_weekly"]
+        ew_f = ew_f[ew_f["week_num"].between(sel_weeks[0], sel_weeks[1])]
+        last_wk = ew_f.iloc[-1]
+        first_wk = ew_f.iloc[0]
 
-        ew = d["exp_weekly"]
+        m1, m2, m3, m4 = st.columns(4)
+        m1.metric("SRM Check", f"p = {exp['srm_p_value']:.3f}", help=f"free_delivery: {exp['n_free_delivery']:,} | control: {exp['n_control']:,} | χ² = {exp['srm_chi2']:.3f} | City balance p = {exp['city_balance_p_value']:.3f}")
+        m2.metric("Orders / User Lift (W9–W16)", f"+{exp['night_orders_per_user']['lift_pct']:.2f}%", f"p = {exp['night_orders_per_user']['p_value']:.2e}")
+        m3.metric("CM / Order Hit", inr(exp["night_cm_pre_store_per_order"]["diff"], 2), "vs Control", delta_color="inverse")
+        m4.metric(f"Week {int(last_wk['week_num'])} Lift", f"{last_wk['lift_pct']:+.2f}%", f"From {first_wk['lift_pct']:+.2f}% (W{int(first_wk['week_num'])})", delta_color="inverse" if last_wk["lift_pct"] <= 0 else "normal")
+
         ca, cb = st.columns(2)
         with ca:
             fig_w = go.Figure()
-            fig_w.add_scatter(x=ew["week_num"], y=ew["treat_per_user"], mode="lines+markers", name="Free delivery", line={"color": COLORS["accent"], "width": 2.5})
-            fig_w.add_scatter(x=ew["week_num"], y=ew["ctrl_per_user"], mode="lines+markers", name="Control", line={"color": COLORS["muted"], "width": 2.5})
+            fig_w.add_scatter(x=ew_f["week_num"], y=ew_f["treat_per_user"], mode="lines+markers", name="Free delivery", line={"color": COLORS["accent"], "width": 2.5})
+            fig_w.add_scatter(x=ew_f["week_num"], y=ew_f["ctrl_per_user"], mode="lines+markers", name="Control", line={"color": COLORS["muted"], "width": 2.5})
             fig_w.update_layout(title="Night Orders / Assigned User by Week", xaxis_title="Week", yaxis_title="Orders / User")
             st.plotly_chart(style_fig(fig_w), use_container_width=True)
         with cb:
             fig_l = px.bar(
-                ew, x="week_num", y="lift_pct",
+                ew_f, x="week_num", y="lift_pct",
                 title="Weekly % Lift Decay (Novelty Effect)",
                 labels={"week_num": "Week", "lift_pct": "% Lift"},
-                color=ew["lift_pct"] > 0,
+                color=ew_f["lift_pct"] > 0,
                 color_discrete_map={True: COLORS["pos"], False: COLORS["neg"]},
             )
             fig_l.update_layout(showlegend=False)
@@ -342,6 +425,7 @@ def main() -> None:
 
         labels = {
             "pre_launch_orders_per_user": "Pre-launch Orders/User (Balance)",
+            "pre_launch_gmv_per_user": "Pre-launch GMV/User (Balance, ₹)",
             "night_conversion": "Night Conversion Rate",
             "night_orders_per_user": "Night Orders / Assigned User",
             "night_orders_per_buyer": "Night Orders / Buyer (Freq.)",
@@ -350,19 +434,26 @@ def main() -> None:
             "night_cm_allocated_per_user": "Night CM Allocated / User (₹)",
             "post_day_orders_per_user": "Post-launch Day Orders / User",
         }
-        exp_rows = [
-            {
+        exp_rows = []
+        for k, label in labels.items():
+            v_t = exp[k].get("mean_treat", exp[k].get("p_treat"))
+            v_c = exp[k].get("mean_ctrl", exp[k].get("p_ctrl"))
+            lift_str = "N/A (both < 0)" if (v_t < 0 and v_c < 0) else f"{exp[k]['lift_pct']:+.2f}%"
+            exp_rows.append({
                 "Metric": label,
-                "Free Delivery": round(exp[k].get("mean_treat", exp[k].get("p_treat")), 4),
-                "Control": round(exp[k].get("mean_ctrl", exp[k].get("p_ctrl")), 4),
+                "Free Delivery": round(v_t, 4),
+                "Control": round(v_c, 4),
                 "Diff": round(exp[k]["diff"], 4),
                 "95% CI": f"[{exp[k]['ci_low']:.4f}, {exp[k]['ci_high']:.4f}]",
-                "Lift %": f"{exp[k]['lift_pct']:+.2f}%",
+                "Lift %": lift_str,
                 "p-value": f"{exp[k]['p_value']:.4g}",
-            }
-            for k, label in labels.items()
-        ]
+            })
         st.dataframe(pd.DataFrame(exp_rows), use_container_width=True, hide_index=True)
+
+        if "city_balance" in exp:
+            st.subheader(f"Randomization Balance Across Cities (χ² = {exp['city_balance_chi2']:.2f}, p = {exp['city_balance_p_value']:.3f})")
+            cb_df = pd.DataFrame(exp["city_balance"])
+            st.dataframe(cb_df, use_container_width=True, hide_index=True)
 
     with tab_dq:
         st.subheader("Data Cleaning Waterfall (M1)")
@@ -414,11 +505,21 @@ def main() -> None:
         st.dataframe(fut[["week_num", "week_start", "orders", "ci_low", "ci_high"]], use_container_width=True, hide_index=True)
 
     with tab_chat:
-        st.caption("Ask about: *worst city* · *night margin* · *novelty effect* · *free delivery* · *duplicates / UTC* · *repeat rate* · *halo* · *forecast*")
-        prompt = st.text_input("Ask the data (no API key needed):", placeholder="e.g., Should we kill free delivery at night?")
+        st.caption("Deterministic rule-based Q&A over verified pipeline metrics (no LLM / no API key required). Ask about any of Q1–Q12, unit economics, experiment/novelty, city balance, day halo, or 4-week forecast.")
+        if "chat_history" not in st.session_state:
+            st.session_state.chat_history = []
+        for role, content in st.session_state.chat_history:
+            with st.chat_message(role):
+                st.markdown(content)
+        prompt = st.chat_input("Ask the data (e.g., Should we kill free delivery at night? or What is net GMV by city?)")
         if prompt:
-            level, msg = answer_question(prompt, q, summary)
-            getattr(st, level)(msg)
+            st.session_state.chat_history.append(("user", prompt))
+            with st.chat_message("user"):
+                st.markdown(prompt)
+            _, msg = answer_question(prompt, q, summary)
+            st.session_state.chat_history.append(("assistant", msg))
+            with st.chat_message("assistant"):
+                st.markdown(msg)
 
 
 if __name__ == "__main__":
