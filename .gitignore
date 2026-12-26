@@ -1,0 +1,10 @@
+__pycache__/
+*.py[cod]
+.DS_Store
+.venv/
+venv/
+.streamlit/secrets.toml
+orders.csv
+customers.csv
+riders.csv
+experiment_assignment.csv
