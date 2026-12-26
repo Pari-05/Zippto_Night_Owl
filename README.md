@@ -58,4 +58,4 @@ python report/build_report_pdf.py
 ## Submission Links
 - **Repository:** https://github.com/Pari-05/Zippto_Night_Owl
 - **Report (PDF + CFO Memo):** `report/Zippto_Night_Owl_Report.pdf` (also [`report/REPORT.md`](report/REPORT.md) & [`report/CFO_MEMO.md`](report/CFO_MEMO.md))
-- **Live Dashboard:** Deploy `app.py` via [Streamlit Community Cloud](https://share.streamlit.io) (no login required)
+- **Live Dashboard:** Deploy `app.py` via [Streamlit Community Cloud](https://zipptonightowl-dfcuwmc92288attfstcmro.streamlit.app/) (no login required)
